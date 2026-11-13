@@ -1,4 +1,4 @@
-# EthelRedAi
+8# EthelRedAi
 ETHELREDAI is a native Android drone ground control station with an AI agent built in. It pilots drones over MAVLink: live telemetry, satellite map, camera picture-in-picture, and real flight commands - takeoff, land, return to launch - plus a Follow Me mode at a 10-meter standoff. Voice in and out, swappable AI engines, 1 drone now, swarm ready.
 # ETHELREDAI — what it is and exactly how it works
 
@@ -60,3 +60,59 @@ This is the design Mar ruled on, kept faithful on purpose (**Decisions of Record
 ## Keeping the link alive — foreground service
 
 `DroneFlightService` runs the telemetry manager in a foreground service (connected-device type) with a persistent notification and a **partial WakeLock with a 3-hour safety timeout**, so a screen lock or a
+# THE RADIO BRICK — Ham Radio Addition for ETHELREDAI
+
+Copyright © 2026 Mario Ruiz Mendoza — Aztlan Digital Media
+
+## What it is
+
+The Radio Brick is the radio addition to ETHELREDAI / Ethel Red Eye. It gives the phone a radio the phone does not have.
+
+A phone has cellular, Wi-Fi, and Bluetooth, but each of those is sealed to its own language. None of them can transmit an RC drone protocol. The Brick is the missing mouth: the phone is the brain, the Brick is the RF transmitter, and Ethel Red Eye is the pilot.
+
+With the Brick, Ethel does not only fly MAVLink drones. She can bind to and fly toy drones and hobby drones — any drone whose receiver speaks one of the protocols the Brick's multi-protocol module carries.
+
+In Mar's words for this build: "controller" means the radio, because the radio is the AI's controller — the hand the AI flies through.
+
+## What it flies
+
+The Brick's core is an existing open-source multi-protocol transmitter module — iRangeX IRX4 Plus class — not a new radio designed from scratch.
+
+The module carries 4 RF chips in one unit:
+
+- CC2500
+- NRF24L01
+- A7105
+- CYRF6936
+
+In serial mode it speaks 100+ RC protocols, including the families that cover the toy and hobby world:
+
+- Bayang — the protocol family of the cheap toy quads (E010 / JJRC H36 class)
+- FrSky D8 / D16 and S-FHSS
+- DSM2 / DSMX
+- FlySky AFHDS / AFHDS 2A
+- And the rest of the DIY-Multiprotocol-TX-Module protocol list
+
+That is the point of the Brick: one radio that speaks the languages the toy drones already listen to. A cheap $30 toy drone no longer needs its throwaway toy controller. Bind it to the Brick once, and the phone — and Ethel — fly it.
+
+Honest limits, stated plain:
+
+- It flies any drone that speaks a protocol on the module's list. That is the claim, and it is a big one.
+- Closed drones that speak no RC protocol are a different lane. Wi-Fi drones (DJI Tello class) fly over the app's Wi-Fi lane, not the Brick. Closed brushed toys with no receiver protocol access (SkyRider class) are shells/practice mules only.
+- MAVLink flight-controller drones (Pixhawk class) fly over the app's existing MAVLink lane — the SiK telemetry radio is itself a USB-serial brick on the same road, below.
+
+## The two builds
+
+The Brick is two builds, kept separate. This separation is the foundation of the spec (Radio Brick V1, ratified by Mar 2026-11-10).
+
+### Build 1 — Software: the radio driver
+
+- A driver added to the EXISTING Ethel Red Eye app. No app rewrite.
+- The radio is a FEATURE
+Done — the complete one, all the technical stuff in, nothing summarized away. One file, 3,519 lines:
+
+- **Parts I–IV verbatim** — the full canonical book: all 11 chapters with every line of code (telemetry manager, brain plug, intent parser, dashboard, service, HUD, Room), Part II integration plan, Appendix A file manifest, Part III (key store, telemetry truth table, layout blueprint, the NOT ADOPTED drawer, capability report), Part IV (AGENT button, MIC/SPEAK, MapLibre, Follow Me code, owed parser list).
+- **Part V — the Radio Brick, complete:** new **V.0 Bluetooth section** (Bluetooth carries the controller, Wi-Fi carries the camera, same ESP32-S3 does wired + Bluetooth, why nothing else can be the bridge), then verbatim: the **ratified V1 spec**, the **build sheet**, the **first verification note**, the **full IRX4 engineering verification** (pinout, inverted return, voltage, power math, the exact 26-byte frame, binding, firmware, all 11 unverified items with bench methods), and the **full shopping list**.
+
+I checked it by machine before sending: the master book, the IRX4 sheet, and the spec are inside byte-for-byte, not retyped. SHA-256 starts `48522d60`.
+
