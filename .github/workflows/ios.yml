@@ -1,0 +1,55 @@
+name: Build EthelRed AI v38 iOS
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/EthelRedAiIOS/**'
+      - '.github/workflows/ios.yml'
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: xcodebuild -version
+
+      - name: Archive unsigned app
+        working-directory: ios/EthelRedAiIOS
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project EthelRedAiIOS.xcodeproj \
+            -scheme EthelRedAiIOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath "$PWD/build/EthelRedAiIOS.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            | tee "$PWD/build/xcodebuild-archive.log"
+
+      - name: Package unsigned IPA
+        working-directory: ios/EthelRedAiIOS
+        run: |
+          set -e
+          APP="$PWD/build/EthelRedAiIOS.xcarchive/Products/Applications/EthelRedAiIOS.app"
+          test -d "$APP"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          (cd build && zip -qry EthelRedAi-v38-iOS-unsigned.ipa Payload)
+          shasum -a 256 build/EthelRedAi-v38-iOS-unsigned.ipa | tee build/EthelRedAi-v38-iOS-unsigned.ipa.sha256
+
+      - name: Upload IPA and verbatim archive log
+        uses: actions/upload-artifact@v4
+        with:
+          name: EthelRedAi-v38-iOS-unsigned-build
+          path: |
+            ios/EthelRedAiIOS/build/EthelRedAi-v38-iOS-unsigned.ipa
+            ios/EthelRedAiIOS/build/EthelRedAi-v38-iOS-unsigned.ipa.sha256
+            ios/EthelRedAiIOS/build/xcodebuild-archive.log
