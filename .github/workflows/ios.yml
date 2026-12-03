@@ -25,9 +25,10 @@ jobs:
           xcodebuild archive \
             -project EthelRedAiIOS.xcodeproj \
             -scheme EthelRedAiIOS \
-            -configuration Release \
-            -sdk iphoneos \
-            -archivePath "$PWD/build/EthelRedAiIOS.xcarchive" \
+	            -configuration Release \
+	            -sdk iphoneos \
+	            -destination 'generic/platform=iOS' \
+	            -archivePath "$PWD/build/EthelRedAiIOS.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
