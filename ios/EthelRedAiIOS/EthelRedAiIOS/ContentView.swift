@@ -6,6 +6,12 @@ struct ContentView: View {
     @EnvironmentObject private var crew: CrewState
     @StateObject private var tcpBridge = TCPBridge()
     @StateObject private var bleBridge = BLEBridge()
+    @StateObject private var twin = DroneTwin()
+    @StateObject private var light = Light()
+    @StateObject private var follow = FollowMe()
+    @StateObject private var voice = TalkerVoice()
+    @StateObject private var mission = Mission()
+    @State private var localCommand = ""
     @State private var showPlatformNotes = false
     @State private var showSettings = false
 
@@ -23,6 +29,7 @@ struct ContentView: View {
                     controller
                     flightCommands
                     crewPanel
+                    crewControls
                     platformNotes
                 }
                 .padding(16)
@@ -121,6 +128,62 @@ struct ContentView: View {
             Text(crew.commandStatus).font(.caption).foregroundStyle(.secondary)
         }
         .cardStyle()
+    }
+
+    private var crewControls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("LOCAL CREW / TALKER • SHADOW • LIGHT • FOLLOW ME").font(.headline)
+            HStack {
+                TextField("say: take off, hover, follow me…", text: $localCommand)
+                    .textFieldStyle(.roundedBorder)
+                Button("SEND") { handleLocalCommand() }.buttonStyle(.borderedProminent).tint(red)
+            }
+            HStack {
+                Button(voice.listening ? "STOP LISTENING" : "LISTEN") {
+                    voice.toggleListening { text in localCommand = text; handleLocalCommand() }
+                }.buttonStyle(.bordered)
+                Button("PIN GPS") { crew.commandStatus = twin.restart() }.buttonStyle(.bordered)
+                Button(light.armed ? "STOP LIGHT" : "HOLD ON PIN") {
+                    if light.armed { light.release("pilot stopped Light", flight: flight) }
+                    else { crew.commandStatus = light.hold(twin, flight: flight) }
+                }.buttonStyle(.bordered)
+            }
+            HStack {
+                Text("SHADOW").font(.caption).foregroundStyle(.secondary)
+                Text(twin.state.active ? "LIVE ±\(Int(twin.state.sigmaM))m" : "WAITING FOR GPS / TAKEOFF")
+                Spacer()
+                Text("FOLLOW: \(follow.state.phase.rawValue)").font(.caption.monospaced())
+            }
+            Text(voice.status).font(.caption).foregroundStyle(.secondary)
+            if follow.state.phase == .pick || follow.state.phase == .tracking {
+                Button(follow.state.phase == .pick ? "FOLLOW ARMED — TAP CAMERA TARGET" : "STOP FOLLOW ME") {
+                    crew.commandStatus = follow.state.phase == .pick ? "Follow Me: camera target tap required" : follow.stop("pilot stopped Follow Me")
+                }.buttonStyle(.borderedProminent).tint(follow.state.phase == .pick ? .orange : .gray)
+            }
+            Text("Wind \(String(format: "%.1f", twin.state.windSpeedMps)) m/s • Shadow distance \(String(format: "%.1f", twin.state.distFromStartM)) m • Mission \(mission.running ? "RUNNING" : "STOPPED")")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .cardStyle()
+    }
+
+    private func handleLocalCommand() {
+        let text = localCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        let battery = flight.batteryText == "--" ? nil : Int(String(flight.batteryText.dropLast()))
+        if let followMessage = follow.handleCommand(text, connected: flight.connected, airborne: flight.inAir, battery: battery) {
+            crew.commandStatus = followMessage; voice.speak(followMessage); return
+        }
+        switch WordParser().hear(text) {
+        case .action(let action):
+            switch action { case .takeoff: flight.takeoff(); case .land: flight.land(); case .hover: flight.hover(); case .emergency: flight.emergency(); case .rtl: crew.commandStatus = light.returnOnPin(twin, flight: flight); case .arm: crew.commandStatus = "Light: pilot arming is available from HOLD ON PIN" }
+            crew.commandStatus = crew.commandStatus.isEmpty ? "Talker: \(action.rawValue)" : crew.commandStatus
+        case .pulse(let lr, let fb, let ud, let yaw, let milliseconds):
+            flight.setStickValues(lr: lr, fb: fb, ud: ud, yaw: yaw); crew.commandStatus = "Talker: local stick pulse accepted"
+            Task { try? await Task.sleep(for: .milliseconds(milliseconds)); await MainActor.run { flight.hover() } }
+        case .follow: crew.commandStatus = follow.begin(connected: flight.connected, airborne: flight.inAir, battery: battery)
+        case .refused(let reason): crew.commandStatus = "Talker: \(reason)"; voice.speak(reason)
+        }
+        localCommand = ""
     }
 
     private var settingsPanel: some View {

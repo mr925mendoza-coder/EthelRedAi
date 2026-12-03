@@ -1,0 +1,15 @@
+import Foundation
+import Combine
+
+@MainActor
+final class Light: ObservableObject {
+    enum Mode: String { case idle = "IDLE", hold = "HOLD", returning = "RETURN" }
+    static let maxSigmaArmM = 6.0; static let maxSigmaFlyM = 8.0; static let maxWindFlyMps = 5.0; static let maxTotalStick = 50; static let maxRunS = 90
+    @Published private(set) var armed = false; @Published private(set) var mode = Mode.idle; @Published private(set) var lastRelease = ""
+    private var loopTask: Task<Void, Never>?
+    func hold(_ twin: DroneTwin, flight: FlightController) -> String { arm(.hold, twin: twin, flight: flight) }
+    func returnOnPin(_ twin: DroneTwin, flight: FlightController) -> String { arm(.returning, twin: twin, flight: flight) }
+    func release(_ reason: String, flight: FlightController) { flight.clearSticks(); armed = false; mode = .idle; lastRelease = reason; loopTask?.cancel(); loopTask = nil }
+    private func arm(_ requested: Mode, twin: DroneTwin, flight: FlightController) -> String { guard !armed else { return "The pin is already flying her (\(mode.rawValue)). Say stop pin first." }; guard twin.state.active else { return "I won't fly the pin: the pin is not running — set the start and take off first." }; guard flight.inAir else { return "I won't fly the pin: the drone is not in the air." }; guard twin.state.sigmaM <= Self.maxSigmaArmM else { return "I won't fly the pin: my doubt is plus-or-minus \(Int(twin.state.sigmaM)) metres — too wide to fly on." }; armed = true; mode = requested; lastRelease = ""; startLoop(twin, flight); return requested == .hold ? "Flying on the pin: holding where the Shadow says she is." : "Flying on the pin: bringing her back to the start Shadow." }
+    private func startLoop(_ twin: DroneTwin, _ flight: FlightController) { let start = Date(); loopTask?.cancel(); loopTask = Task { @MainActor in while !Task.isCancelled && self.armed { try? await Task.sleep(for: .milliseconds(200)); guard self.armed else { break }; if Date().timeIntervalSince(start) > Double(Self.maxRunS) { self.release("Pin flight let go: the 90 second limit", flight: flight); break }; guard twin.state.active, twin.state.sigmaM <= Self.maxSigmaFlyM, flight.inAir else { self.release("Pin flight let go: Shadow stale, uncertain, or drone not airborne", flight: flight); break }; if twin.state.windSpeedMps > Self.maxWindFlyMps { self.release("Pin flight let go: measured wind is too strong", flight: flight); break }; let target = self.mode == .returning ? (0.0, 0.0) : (twin.state.lat, twin.state.lon); let v = DeadReckoner.vectorM(aLat: twin.state.lat, aLon: twin.state.lon, bLat: target.0, bLon: target.1); let dist = hypot(v.north, v.east); if dist < 0.8 { flight.hover(); continue }; let speed = min(dist * 0.5, 1.2); let h = twin.state.headingDeg * .pi / 180; let fb = v.north / dist * speed; let east = v.east / dist * speed; let forward = fb * cos(h) + east * sin(h); let right = -fb * sin(h) + east * cos(h); flight.setStickValues(lr: Int(right / 1.5 * 100), fb: Int(forward / 1.5 * 100), ud: 0, yaw: 0) } } }
+}
