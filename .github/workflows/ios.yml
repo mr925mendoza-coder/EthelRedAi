@@ -17,6 +17,13 @@ jobs:
       - name: Show toolchain
         run: xcodebuild -version
 
+      - name: Generate canonical Xcode project
+        working-directory: ios/EthelRedAiIOS
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec project.yml
+          xcodebuild -list -project EthelRedAiIOS.xcodeproj
+
       - name: Archive unsigned app
         working-directory: ios/EthelRedAiIOS
         run: |
