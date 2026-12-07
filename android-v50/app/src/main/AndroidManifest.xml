@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
+    <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+    <application android:name="com.aztlan.antigravity.EthelRedApplication" android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="EthelRedAi" android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@style/Theme.Material3.Dark">
+        <activity android:name="com.aztlan.antigravity.ui.dashboard.MasterDashboardActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode" android:exported="true" android:screenOrientation="fullSensor">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+            <intent-filter><action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" /></intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" android:resource="@xml/device_filter" />
+        </activity>
+        <activity android:name="com.aztlan.antigravity.ui.pilot.PilotActivity" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode" android:exported="false" android:screenOrientation="fullSensor" />
+        <service android:name="com.aztlan.antigravity.services.DroneFlightService" android:foregroundServiceType="connectedDevice" android:exported="false" />
+        <!-- v41 THE DOLLS: per-agent processes inside the app. The brain doll holds the ELM local brains (the proven native-crash risk); the shadow doll holds the Shadow's Tepeu body. The main process stays flight-critical only and resurrects a dead doll (see data/dolls). v42: the brain doll ALSO holds EGM's Gemini generation — both brains generate there; main only disposes. -->
+        <service android:name="com.aztlan.antigravity.services.BrainService" android:process=":brain" android:exported="false" />
+        <service android:name="com.aztlan.antigravity.services.ShadowService" android:process=":shadow" android:exported="false" />
+        <activity android:name="com.aztlan.antigravity.agentvision.app.MainActivity" android:exported="false" android:label="Ai Super Vision" />
+        <service android:name="com.aztlan.antigravity.agentvision.app.FloatingBubbleService" android:exported="false" />
+        <service android:name="com.aztlan.antigravity.agentvision.app.VoiceListeningService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name="com.aztlan.antigravity.agentvision.screen.ScreenCaptureService" android:exported="false" android:foregroundServiceType="mediaProjection" />
+        <service android:name="com.aztlan.antigravity.agentvision.interaction.AgentAccessibilityService" android:exported="false" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/agentvision_accessibility_service_config" />
+        </service>
+    </application>
+</manifest>

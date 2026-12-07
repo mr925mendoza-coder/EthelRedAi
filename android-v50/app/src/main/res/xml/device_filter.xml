@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- USB serial telemetry devices retained from donor compatibility list -->
+    <usb-device vendor-id="1027" product-id="24577" />
+    <usb-device vendor-id="4290" product-id="57603" />
+    <usb-device class="255" subclass="66" protocol="1" />
+    <!-- Common USB Wi-Fi adapter IDs: recognition only, not driver installation -->
+    <usb-device vendor-id="3034" product-id="33145" /> <!-- Realtek 0bda:8179 RTL8188EU -->
+    <usb-device vendor-id="3034" product-id="377" /> <!-- Realtek 0bda:0179 -->
+    <usb-device vendor-id="3034" product-id="61817" /> <!-- Realtek 0bda:f179 RTL8188FU -->
+    <usb-device vendor-id="3034" product-id="47148" /> <!-- Realtek 0bda:b82c RTL8822BU -->
+    <usb-device vendor-id="3034" product-id="33172" /> <!-- Realtek 0bda:8194 RTL8192DU -->
+    <usb-device vendor-id="3034" product-id="34834" /> <!-- Realtek 0bda:8812AU -->
+    <usb-device vendor-id="5263" product-id="30209" /> <!-- MediaTek/Ralink 148f:7601 MT7601U -->
+    <usb-device vendor-id="5263" product-id="12400" /> <!-- Ralink 148f:3070 -->
+    <usb-device vendor-id="5263" product-id="21360" /> <!-- Ralink 148f:5370 -->
+    <usb-device vendor-id="3315" product-id="37489" /> <!-- Atheros 0cf3:9271 AR9271 -->
+</resources>

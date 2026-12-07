@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Ai Super Vision</string>
+    <string name="a11y_description">Lets an AI agent read the screen and, only after you approve each action, tap, type and navigate.</string>
+</resources>

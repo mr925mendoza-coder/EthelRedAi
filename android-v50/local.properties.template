@@ -1,0 +1,5 @@
+# Copy to local.properties on a developer machine; never commit real API keys.
+sdk.dir=/path/to/Android/Sdk
+GEMINI_API_KEY=
+MUSE_API_KEY=
+CHATGPT_API_KEY=

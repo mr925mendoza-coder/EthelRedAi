@@ -1,0 +1,23 @@
+package com.aztlan.antigravity.command.protocol;
+
+/** RED EYE protocol message types (spec section 10). */
+public enum MessageType {
+    PAIR_REQUEST,
+    PAIR_RESPONSE,
+    AUTHENTICATION,
+    HEARTBEAT,
+    STATUS_REQUEST,
+    UNIT_STATUS,
+    LOCATION_REPORT,
+    TELEMETRY_REPORT,
+    MISSION_REQUEST,
+    MISSION_ACKNOWLEDGMENT,
+    MISSION_REJECTION,
+    MISSION_STATUS,
+    MISSION_COMPLETE,
+    ABORT_REQUEST,
+    ERROR_REPORT,
+    CAPABILITY_REPORT,
+    DISCONNECT_NOTICE,
+    RECONNECT_NOTICE
+}

@@ -1,0 +1,787 @@
+================================================================================
+EthelRedAi — COMPLETE HANDOFF
+Everything: the app, the environment, the configuration, the data, the
+accounts, the infrastructure, the build state, and the road ahead.
+Prepared 2026-12-06 for handoff to a builder (AI Studio). Owner: Mario Ruiz
+(Aztlan Digital Media). This document names every key and its slot; key VALUES
+are entered by Mario personally at build time and never travel in documents.
+UPDATED 2026-12-06 (night): the base (section 6) is now BUILT AND OCCUPIED —
+the native runtime is installed, the resident teacher is awake and
+wake-tested, Miril's original weights are staged in the vault, and the
+fleet's rooms stand on the base. The current version is v50 (section 2);
+this document travels INSIDE the v50 zip at the package root.
+================================================================================
+
+THE NAME (owner's law, stated 2026-12-06): the app's name is ONE word —
+EthelRedAi — no spaces, with exactly three capitals: the E of Ethel, the R
+of Red, the A of AI. For publishing, the name carries NO capitals at all:
+ethelredai (the applicationId already embeds it lowercase:
+com.aztlan.ethelredai.<version>). The app's own Drive backup folder is
+renamed to match (EthelRedAi -> Backups) in v47; backups already written
+stay in the old spaced folder.
+
+--------------------------------------------------------------------------------
+1. THE APP — WHAT EthelRedAi IS AND DOES
+--------------------------------------------------------------------------------
+EthelRedAi is an Android app (Kotlin + Java, Jetpack Compose) that commands
+small drones from a phone, with on-device AI pilots. One app installs on every
+phone; any phone can take any seat. Roles follow computing power, not devices:
+the strongest phone takes the command seat, the smallest takes the controller
+seat, and the fleet grows by demotion down the power ladder.
+
+Core structure — THE DOLLS (multi-process architecture, since v41):
+  - main process: UI, the Light/apply path, the bridge endpoint, FollowMe,
+    the DroneTwin, the camera/vision agents, the Talker shell, the keeper
+    of the other dolls, the Merlin Node.
+  - :brain process: AI generation ONLY (local model + Gemini). It returns raw
+    text to main; parsing, gating, and execution stay in main. A crash in
+    :brain cannot take down flight control.
+  - :shadow process: Shadow — the simulation/shadow twin with the full
+    environment model (bubbles, string, terrain), its own library ("the
+    book"), and its own tool shelf under the same propose->gate discipline.
+IPC is bound services + Messenger with JSON payloads. Process deaths are
+logged (agent_deaths.log) and dolls are rebound with backoff (1s doubling,
+capped 30s); after >5 deaths in 10 minutes the app says so instead of
+retrying forever. In-flight work does not survive a process death, and the
+app states that honestly.
+
+THE BRAINS (bundled in the APK, work with no key and no connectivity):
+  - Dispatcher: Google MobileActions-270M (Function Gemma 270M fine-tune,
+    function calling) — file mobile_actions_q8_ekv1024.litertlm,
+    288,964,608 bytes, SHA-256
+    33e295cbd996b419bb1de8f3f85c5b6b01ee058a2c89bdb2173cf3e6ff4ce9d0.
+  - Talker: Gemma 3 270M IT (q8) — file gemma3-270m-it-q8.task,
+    303,950,933 bytes, SHA-256
+    0f7147f1c22eaf758b819bbf7841793e4c90096c9352cde7fbe5c631f2265ef5.
+  - Engine: LiteRT-LM 0.19.1. MediaPipe tasks-genai 0.10.14 for the talker.
+  - HARD CEILING: 270M class is the largest that runs on the owner's
+    Samsung Galaxy A14. The Gemma 3 1B talker crashed the phone and must
+    never be bundled for it.
+  - The dispatcher's KV cache ("purse") in the shipped file is 1024 tokens
+    (ekv1024, baked in at conversion). v46 reads the budget from the model
+    filename's ekvNNNN declaration, so a future ekv4096 file is read at its
+    true budget (see section 11, road ahead).
+
+THE AGENT SELECTOR (Settings -> AGENT) — three seats, one law: the button
+pressed IS the brain; a fall is always stated, never silent:
+  - ELM = EthelRedAi Local Model: the bundled 270M brains, on-device only.
+  - EGM = EthelRedAi Gemini Model: Gemini 3.5 Flash Lite via the Gemini API
+    key. Unreachable = stated UNAVAILABLE, never a silent local substitute.
+  - MLM = Merlin's seat (new in v46): Merlin (Muse) enters through the
+    Merlin Node (below). MLM never substitutes another brain: node off =
+    MLM states unavailable; node live = MLM live.
+
+THE GATE (the law of the whole app): the brain PROPOSES, the existing apply
+gate DISPOSES. No agent — local, Gemini, or Merlin — has a private door
+into the flight path. The ear listens on every phone always; only the phone
+set to PHONE A applies sticks and commands. Bridged sticks expire (800 ms).
+EMERGENCY actuation requires the commander's own explicit emergency words;
+the true motor kill exists only as motorKill() from the intent parser's
+EMERGENCY action. Flight modes: SOLO PILOT and FLEET (separate bottom
+buttons), plus three controller modes — MANUAL, AI CONTROL, AI MANUAL
+(PHONE A / PHONE B buttons set this phone's place in the chain). After
+linking, the phone without the API key lands in manual CONTROLLER mode and
+the phone with the key lands in AI CONTROL.
+
+FLIGHT LANES: Wi-Fi toy drones (LH-X77PRO lane — a stepped state machine,
+WifiUavStep: LAND while not flying sends NOTHING; emergency() is emergency
+LAND on all lanes, never a surprise motor kill); Tello SDK lane; MAVLink
+(Holybro S500 class) as the V2 path. Bluetooth is the fast local link
+between phones (Phone A <-> Phone B, full-duplex, ARM and RTL carried);
+Firebase is the long arm when nodes are apart. The radio brick (in
+development) translates Bluetooth signal to radio signal; every swarm phone
+carries its own brick. One button toggles Wi-Fi and radio.
+
+VISION: the camera NEVER talks to the cloud (a camera is a firehose; burning
+the key on described frames is forbidden). Local stack: motion gate, small
+detector, tracker, on-device OCR, scene packet to local Gemma; Gemini is
+called only as an exception on a frozen frame the pilot taps for. Looker and
+look-back are two distinct agents whose crossed gaze is the position fix.
+LAYERS is two-track: the pilot's view switch (VECTOR / TOPO / SAT / 3D with
+lighting slider) and Ethel's always-on layer stack in the shadow twin. The
+drawn track is memory outside the head: black bar markers, one colored
+string per drone, keyed per aircraft. FollowMe identification stays local.
+Camera media saves straight to the phone's Pictures/Movies; no in-app
+gallery.
+
+SETTINGS — TWO LAYERS (owner's ruling): Layer 1 is the app's own settings,
+rendered in the activity's own layer (one inline full-screen panel, app
+navy, red accents): AGENT (ELM/EGM/MLM + the Gemini key field), LINK (link
+state, the Merlin Node switch, labeled doors), AI VISION (the senses
+controls — these are APP controls), BACKUP. Layer 2 is ONLY labeled doors
+OUT to Android's own settings (Bluetooth pairing, permission pages) —
+explicit tap only, never mid-flight, return lands back in the panel. No
+controller lives in Settings: the FLIGHT PHONE MODES controls live in the
+AI MANUAL controller layer.
+
+THE DRAWER (all saved state, since v46): one encrypted drawer
+(EncryptedSharedPreferences), owned by the MAIN process only — dolls and
+workers never construct it. One drawer, compartments: the Gemini key
+compartment (feeds the brain; the key crosses to :brain inside the IPC
+payload at call time), the Firebase card compartment (feeds backup + node),
+the Drive account compartment (feeds backup/Drive), the Merlin Node
+compartment, the agent-mode compartment. Saving one card never touches
+another. Saves are proven by read-back in the same session. The Gemini key
+field NEVER pre-loads the stored key and clears on save; saved state shows
+as words ("Key saved — paste only to replace").
+
+THE BOOK (the app's long-term memory — "the book is the model"): flat files
+— the learned library, the tool shelves, curated models, run recipes
+(run_recipes.jsonl), and (v46) the FlightLogbook. THE WORK VAN: at every
+Gemini call, a clone of the little local model rides along and the run
+leaves a compact, REDACTED recipe (no keys, no full private payloads) in
+run_recipes.jsonl. THE APPRENTICESHIP: the local agent is the Gemini
+agent's apprentice — Gemini generations enter the library pre-trusted,
+stamped provenance="gemini", NEVER human-verified; local generations enter
+only on the owner's Save press, stamped humanVerified=true, verifiedBy the
+owner. Unknowns are looked up by Teach (one Gemini call) and shelved
+through the learn gate, stamped with provenance and date; the local agent
+does not hunt for itself. The guarded local web fetch survives only as the
+no-key/offline fallback, and the log states which road ran.
+
+PILOT CURRICULUM (v46): the FlightLogbook — (drone profile, state ->
+correct action) entries with provenance, persisted in Shadow's book and
+included in the memory bundle. Seeded with 20 entries from the TELLO SDK
+command language (the aircraft's own commands, ranges, and state:
+takeoff/land/emergency, directional moves with distance ranges, cw/ccw
+rotations, flip, speed, go/curve, telemetry queries). The per-dispatch
+FLIGHT CONTRACT rides in the dispatcher's prompt: role & authority,
+compact telemetry snapshot, allowed action vocabulary, hard safety/abort
+rules — token-budgeted like everything else. Training = the logbook loop,
+no retraining: drills one maneuver at a time per drone profile; every
+failed drill becomes a logbook entry; flight logs replay into debriefs
+that patch the logbook. The Tello APP user manual is EXCLUDED from the
+curriculum by the owner's explicit ruling (it teaches the old app's
+screens, not the aircraft).
+
+THE MERLIN NODE (v46) + WEB CONSOLE: a node in the main process that is
+Merlin's door. Transport: Firebase Storage JSON documents (inbox / state /
+result), because Storage is the Firebase transport present in the tree.
+The node polls its inbox, stamps provenance "merlin_node", deduplicates,
+enforces the closed command vocabulary, and routes commands through the
+existing apply gate. COMMAND AND COORDINATION ONLY: the node REJECTS raw
+stick streams and any command document carrying stick/axes fields (incl.
+move_sticks) — sticks and the fast flight loop stay local on the phones
+and never ride the internet. State summaries (mode, link, battery, last
+gate outcomes) flow back on a heartbeat — no camera frames, no telemetry
+firehose. The node ships DISABLED by default; the owner enables it in
+Settings -> LINK. The package carries the web console at webapp/index.html
+(+ webapp/README.md): a static page (Firebase web SDK via CDN, operator
+enters the Firebase config, nothing hardcoded) that shows node state and
+the active agent and sends the same discrete closed-vocabulary commands.
+
+BACKUP (the memory bundle): the phone packs ONE atomic memory-bundle zip
+(tmp -> rename; manifest with sizes + SHA-256s; scratch excluded) and
+WorkManager uploads it automatically (unmetered Wi-Fi, charging preferred,
+periodic ~6h + debounced after every gate commit) to BOTH targets:
+Firebase Cloud Storage AND the owner's Google Drive via Drive API v3
+(drive.file scope only — the app sees only its own app-created folder,
+"EthelRedAi" -> "Backups"). Restore = into an EMPTY book only, on the
+owner's tap; never a silent overwrite of a non-empty book.
+
+ONE EAR: exactly one SpeechRecognizer owner per phone (Android hands the
+single microphone to one listener; a second recognizer is what produced
+ERROR_CLIENT code 5 in the field). The senses' continuous-voice toggle
+gates the single ear instead of spawning a rival. Across the fleet, every
+phone's ear listens always; the gate decides who obeys.
+
+
+--------------------------------------------------------------------------------
+2. PACKAGE, VERSIONS, AND CURRENT BUILD STATE
+--------------------------------------------------------------------------------
+Current sealed package (the v50 forward — supersedes v47):
+  File: EthelRedAi-v50.zip (source bundle for the builder, NOT an APK)
+  applicationId: com.aztlan.ethelredai.v50
+  versionCode: 64   versionName: 1.4.26-v50.0.1.0
+  Package folder inside the zip: EthelRedAi_v50_Android (source root:
+  EthelRedAi_v50_Android/source). V50-UPDATE-SHEET.md at the package root
+  governs the build, and THIS HANDOFF rides inside the zip at the package
+  root beside it. The zip's size and SHA-256 are reported with its
+  delivery (a document inside a zip cannot carry the zip's own hash);
+  verify the contents against the hashes in section 1 after unzipping.
+  What v50 is: the v47 tree re-versioned at the owner's order (the new
+  version is v50) — the ONLY source change is the version identity in
+  app/build.gradle.kts (applicationId, versionCode 64, versionName) —
+  sealed together with the completed base (section 6) as its home.
+  Bench result at sealing: 520 JVM tests passing (v47's full suite, no
+  test changed), full main tree compiled on the bench described in
+  section 3, the org.json A/B proof behaving as designed (stock
+  android.jar fails at ClayProfile.java:241; filtered jar clean).
+  In-zip verification at sealing: both model files byte-identical to
+  v47 (hashes in section 1), reference DB 4,903,931 bytes, 51 tiles,
+  0 APKs, this handoff present at the package root.
+  Source tree (working copy): ~/workspace/ethelredai-v50/work
+  Bench harness: ~/workspace/checks/v50-bench/bench.sh
+  The superseded v47 package (for the record): EthelRedAi-v47.zip,
+  497,255,647 bytes, SHA-256
+  c382e27d7b50aad6a845767890e8b1240a652865bcaa0973e101ba858b2080c4,
+  applicationId com.aztlan.ethelredai.v47, versionCode 63.
+
+Version line (each installs beside the others; acceptance is the owner's):
+  v39 — THE FLYING BUILD today. com.aztlan.ethelredai (base line). WARNING
+        carried since v42: the v39 LH-X77PRO lane still contains the old
+        toggle-bit land/emergency code (land can take off; emergency land
+        means motor kill). The fix exists from v42 onward but v39 remains
+        the accepted flying build until the owner accepts a later line.
+  v40 — the two local brains arrive (ELM/EGM), 159 bench tests.
+  v41 — THE MERGER: the dolls (per-agent processes), Shadow takes Tepeu's
+        whole body, 343 bench tests.
+  v42 — ELM<->EGM parity (one BrainRoute), Gemini generation into :brain,
+        BridgeGate, ModeLanding, the rotated-buttons fix (WifiUavStep),
+        394 bench tests.
+  v43 — Teach updates Ethel (the apprenticeship in Shadow's library),
+        417 bench tests.
+  v44 — the memory bundle (backup law + work van), 447 bench tests.
+        CRASHED BUILD — the Settings panel died on a ClassCastException
+        (dialog ContextThemeWrapper cast to LifecycleOwner, VisionSenses).
+        Do not fly v44.
+  v45 — the Settings crash fix (panel in the activity layer, all four cast
+        sites fixed), the toolchain folded into the tree, 450 bench tests.
+        Built by Manus and installed by the owner; field findings from v45
+        are what v46 answers (below).
+  v46 — dispatcher purse fix, the drawer with compartments, one ear,
+        controller out of Settings, red Settings accents, logbook +
+        flight contract, the Merlin Node + MLM, web console. 493 bench
+        tests.
+  v47 — THE CURRENT FORWARD. The name set right (label + Drive folder
+        EthelRedAi), the council feed layer, the five ears as distinct
+        provenance-stamped channels (merlin / gemini / miril / resident
+        / self — MIRIL and RESIDENT state UNAVAILABLE until the base
+        speaks; no fake data), the big sandbox with the gate-only wall
+        (pinned by a source-scan test), and the flipped wrapper
+        (webapp v2: the full control surface; the node state document
+        carries ears, sandbox tail, backup last-run, active agent).
+        The selector is untouched. 520 bench tests. Whole-tree diff vs
+        v46: 20 changed, 15 added, 0 deleted.
+  v50 — THE CURRENT FORWARD. The v47 tree re-versioned at the owner's
+        order (applicationId .v50, versionCode 64) and sealed with the
+        completed base as its home: the base occupied, the resident
+        awake, Miril's originals in the vault, the fleet's rooms built
+        (section 6). The only source change vs v47 is the version
+        identity in app/build.gradle.kts. This handoff rides inside the
+        zip. 520 bench tests.
+
+Field findings from v45 that v46 answers (for the test plan):
+  - The Gemini key "didn't save": root cause was three processes each
+    caching their own copy of the encrypted drawer. v46: main owns the
+    drawer; the key crosses by IPC; saves proven by same-session read-back.
+  - ELM dispatcher always failed: "Input token ids are too long" — the old
+    prompt stuffed both native JSON shelves (~1,600-2,100 tokens) into the
+    1,024 budget. v46: compact shelf + an 800-token pre-flight budget
+    guard that refuses in plain words.
+  - Whole-app death on the flight screen during a LOCAL model attempt
+    (system bug dialog, SOLO, no drone). v46 hardens the paths (failures
+    return as stated errors; talker gets one clean session retry; the
+    real MediaPipe 0.10.14 artifact exposes no backend switch, so none
+    was invented) — but the owner's black-box LAST CRASH trace is STILL
+    OUTSTANDING. Do not call that crash proven fixed.
+  - Speech recognition ERROR_CLIENT (code 5): two recognizers fighting
+    over one mic. v46: one ear (section 1).
+
+--------------------------------------------------------------------------------
+3. ENVIRONMENT, SDKs, AND BUILD CONFIGURATION (the builder's spec)
+--------------------------------------------------------------------------------
+BUILD THE SHIPPED TREE WITH ZERO SOURCE EDITS. If the build fails, report
+the verbatim error; do not patch around it. (A past build edited
+ClayProfile.java to catch a JSONException — that error's true cause is the
+classpath arrangement below, already fixed in the tree.)
+
+Toolchain (proven on this tree; do not substitute versions):
+  Android Gradle Plugin: 8.12.0
+  Gradle: 8.14.4
+  Kotlin: 2.4.0 (android plugin + compose plugin;
+    composeOptions.kotlinCompilerExtensionVersion is REMOVED — the 2.4.0
+    compose compiler plugin replaces it)
+  KSP: 2.3.14
+  Room: 2.8.5 (2.6.1's KSP processor crashes on this tree:
+    IllegalStateException: unexpected jvm signature V — 2.8.5 is required)
+  JDK: 21 (build with JDK 21)
+  SDK Platform: API 34    Build-Tools: 36.0.0    NDK: none
+  Signing: debug only
+  compileSdk 34 / targetSdk 34 / minSdk 26 / JVM target 17
+
+The org.json law (read carefully — this is the tree's one sharp edge):
+  Main sources are written against the REAL org.json (json 20240303),
+  where JSONException is a RuntimeException; 32 main-source files import
+  org.json. android.jar's built-in org.json declares it a CHECKED
+  exception, and AGP puts android.jar at the FRONT of the Java compile
+  classpath, so a naive build fails with "unreported exception
+  JSONException" (first seen at ClayProfile.java:241). The tree's build
+  file already carries the durable fix, in two parts, BOTH required:
+    (1) implementation("org.json:json:20240303") for the main source set
+        (testImplementation alone is NOT sufficient), and
+    (2) a Gradle task that produces a FILTERED android.jar with
+        org/json/** stripped and puts it in android.jar's front slot.
+  A builder environment must reproduce both, exactly as the shipped
+  app/build.gradle.kts declares them.
+
+Key dependencies (as pinned in the tree):
+  LiteRT-LM 0.19.1 (the brain engine; its Kotlin 2.4 metadata is why the
+    tree runs Kotlin 2.4 — the old 1.9.22 pin cannot read it)
+  MediaPipe tasks-genai 0.10.14 (the talker)
+  org.json:json:20240303
+  play-services-auth 21.2.0 (Google sign-in for the Drive backup account;
+    GoogleAuthUtil rides play-services-auth-base 18.0.10)
+  Firebase Storage + Firebase Common (backup target + node transport)
+  WorkManager (backup scheduling)
+  Room 2.8.5, Jetpack Compose (BOM 2023.10.01 lineage), lifecycle 2.7.0
+  NOTE on a past correction: androidx.lifecycle.compose.LocalLifecycleOwner
+  does NOT exist in this tree's pinned lifecycle 2.7.0 — the shipped code
+  uses androidx.compose.ui.platform.LocalLifecycleOwner. Do not "fix" it.
+
+Bench verification (what "verified" means for this project): the full main
+tree is compiled with the real Kotlin 2.4.0 embeddable compiler against the
+project's real dependency artifacts; Java sources are compiled twice as an
+A/B proof (stock android.jar at the front = control, expected to FAIL with
+the JSONException family at ClayProfile.java:241; filtered android.jar =
+proof, expected CLEAN); LiteRtLmBrain.java is compiled with JDK 21 javac
+against the real litertlm-android 0.19.1 classes.jar; then the JVM test
+suite runs. Handwritten stubs for APIs are forbidden — real artifacts only.
+
+Builder deliverables for v47: the APK (JDK 21) or the verbatim build
+error; the Gradle unit-test count against the bench's 520; and the device
+checks — Settings opens without crashing; the Gemini key saves and EGM
+answers IN THE SAME SESSION (no force-stop); a plain ELM command
+dispatches with no token error; the one-ear microphone path works; the
+Merlin Node stays OFF until enabled in Settings -> LINK; the COUNCIL
+panel shows five ears with MIRIL and RESIDENT honestly UNAVAILABLE; a
+Drive backup lands in the "EthelRedAi" folder; a node command files a
+sandbox entry; the app label reads EthelRedAi.
+
+--------------------------------------------------------------------------------
+4. THE DATABASE AND THE BOOK (on-device data)
+--------------------------------------------------------------------------------
+Bundled reference data (in the APK assets):
+  reference_db.tsv.gz — Princeton WordNet 3.0 distilled: 147,806 words,
+  4,903,931 bytes. Every database word resolves a tile.
+  Tiles: 51 tile files across assets/reference_tiles and
+  assets/dictionary_tiles.
+  Brain assets: the two model files (section 1) under assets/brain.
+
+Runtime book files (the app's own storage; all ride the memory bundle):
+  The learned library (Shadow's book), the tool shelves, curated models,
+  run_recipes.jsonl (the work van's recipes — redacted by law), the
+  FlightLogbook (v46), agent_deaths.log (doll resurrection record), the
+  crash log (dead-man switch / brain guard).
+Encryption: the drawer (section 1) is EncryptedSharedPreferences, file
+ethyl_red_secure_prefs. A second encrypted store, BeeSecrets.kt (file
+bee_secrets), is DEAD CODE — it holds nothing and should not be wired.
+
+--------------------------------------------------------------------------------
+5. FIREBASE (the bridge, the armory, the backup target, the node wire)
+--------------------------------------------------------------------------------
+Firebase is the fleet's long arm: when nodes are apart, Firebase carries
+what Bluetooth cannot. It is a bridge and an armory, NOT a computer —
+heavy thinking lives on the base server (section 6) and on the phones.
+
+What the app uses Firebase for:
+  - Cloud Storage: (a) one of the two memory-bundle backup targets;
+    (b) the Merlin Node transport (JSON documents: inbox / state /
+    result).
+  - The web console (webapp/) reads/writes the same Storage paths.
+Configuration: the app takes its Firebase config from the card the owner
+enters in the app (Connections / the drawer's Firebase compartment) —
+project identifiers and the Firebase API key are entered BY THE OWNER in
+the app, never hardcoded. CURRENT STATE (honest): on the owner's phone
+the Firebase fields are EMPTY and no backup has ever run — the bundle
+machinery is built and tested, the card is unfed. Storage rules on the
+project may need to permit the app's uploads; that is a device-check item
+for the builder's report, not a code change.
+Firebase web console config: entered by the operator in the page,
+kept in the browser's local storage only.
+
+--------------------------------------------------------------------------------
+6. GOOGLE CLOUD — THE BASE (ai-corp-arm-1)
+--------------------------------------------------------------------------------
+Account: aztlan.digital925@gmail.com (Mario Ruiz)
+Billing: PAID account — the owner upgraded it himself on 2026-12-04, on
+purpose, for capacity. Credits: $300 Welcome credit, 100% intact at
+provisioning, valid 2026-12-04 to 2027-01-21; plus a $10 Google Developer
+Program credit (to 2027-11-18). Cost to date at provisioning: $0.00.
+Burn while the instance runs: ~$117.42/month (~$0.16/hour), drawn from
+the credit first; after the credit expires the instance bills the card on
+file BY THE OWNER'S CHOICE. There is no kill deadline; stopping the
+instance when idle is savings, and it is the owner's call.
+Project: gen-lang-client-0039756240 ("Default Gemini Project") — billing
+linked and Compute Engine API enabled 2026-12-06.
+Instance: ai-corp-arm-1 (Instance ID 4789325469406958218)
+  Machine: t2a-standard-4 — Tau T2A, Ampere Altra (Neoverse-N1), Arm64,
+  4 vCPU / 16 GB RAM (the same silicon family as the Ai Corp build
+  handoff box)
+  Zone: us-central1-f (Iowa)    External IP: 34.61.15.65
+  Internal IP: 10.128.0.2
+  Boot: Ubuntu 24.04 LTS ARM64 (ubuntu-2404-noble-arm64), 50 GB balanced
+  persistent disk. Default VPC, default firewall, no extra ports opened.
+  Status at handoff: RUNNING (provisioned 2026-12-06 19:47 PST).
+STATUS (2026-12-06 night): THE BASE IS BUILT AND OCCUPIED. Merlin works
+inside it directly. Survey from inside: aarch64, 4 cores, 15 GB RAM,
+~29 GB disk free after the build-out, Python 3.12.3, egress open (PyPI
+and Hugging Face both answer).
+
+Access: SSH as user "merlin" to 34.61.15.65 (key authentication;
+passwordless sudo granted for the setup work). The owner also reaches it
+by gcloud compute ssh ai-corp-arm-1 --zone us-central1-f from his Dell
+(gcloud auth login as aztlan.digital925@gmail.com), and the Cloud
+Console's SSH-in-browser (as aztlan_digital925) is the recovery door.
+The Dell-side setup walkthrough is the document
+GEMINI-WALKTHROUGH-arm-instance-setup.md.
+
+THE NATIVE LAW OF THE BASE: the base runs Google's native formats ONLY —
+.litertlm (LiteRT-LM) and .task (MediaPipe). No llama.cpp, no GGUF on
+this iron (a GGUF is Miril's travel form for phones/SD card only, never
+her base form). Provenance law: every artifact on the base is either
+fleet-made or first-party Google — "our shit only" — and every artifact
+is listed in the armory manifest (below) with its SHA-256.
+
+THE RUNTIME: LiteRT-LM 0.20.1 (Google's litert-lm Python package) is
+installed in ~/fleet/bench/venv and verified importing and generating on
+this iron.
+
+THE RESIDENT (awake, wake-tested 2026-12-06): the base's resident
+teacher is the official litert-community Gemma 4 E4B IT in native form:
+  gemma-4-E4B-it.litertlm — 3,659,530,240 bytes — SHA-256
+  0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0
+  at ~/fleet/resident/. Wake test on the box's CPUs: loaded and answered
+  in role in ~17 seconds. Why E4B: the big Gemma 3 models (4B/12B/27B)
+  exist in litert-community ONLY as web .task files — there is no
+  .litertlm 12B to take home; the E4B is the biggest first-party native
+  Gemma, and she is Miril's own generation (Gemma 4). A 12B native
+  conversion remains possible bench work (section 10A's family), not a
+  download.
+
+THE ROOMS (~/fleet/ — every fleet member has a room; same method as
+Miril's: native formats only, own artifacts only):
+  miril/ — her room: story-in/ and answers-out/ shelves.
+  tepeu/ — Tepeu's room: brains/ holds her own two phone brains uploaded
+    from the verified v47 bundle and hash-proven bit-identical ON the
+    box (dispatcher 33e295cb…, talker 0f7147f1… — full hashes in
+    section 1), plus story-in/ and answers-out/ shelves.
+  aicorp/ — Ai Corp's room: armory/ARMORY.md is the base manifest — one
+    source of truth listing every native artifact with size, SHA-256,
+    location, and provenance — plus story-in/ and answers-out/.
+  adarle/ — Adarle's room: framed (shelves + README), standing empty on
+    purpose until her own artifact exists to take its shelf.
+  resident/ — the resident teacher's .litertlm (above).
+  bench/ — the conversion bench (Python venv, smoke scripts, logs).
+  models-in/ — raw weights staged for conversion (Miril's originals).
+  models-out/ — conversion output lands here.
+  logs/ — the base's log shelf.
+
+MIRIL — HER ORIGINALS ARE IN THE VAULT: her official published weights
+(MirilAI/Miril-DroneVLM-2B-2 — NOT license-gated) are downloaded to
+~/fleet/models-in/miril-original: 3 safetensors shards totaling
+10,208,851,838 bytes, with config declaring Gemma4ForConditionalGeneration
+(a true Gemma 4 vision-language model). What remains is her conversion
+to native form (section 10B).
+
+The box's two jobs, updated:
+  (1) THE CONVERSION BENCH — re-convert the MobileActions dispatcher at
+      ekv4096 (section 10A) and convert Miril to native form
+      (section 10B). Workspace: ~/fleet/bench, models in
+      ~/fleet/models-in, output to ~/fleet/models-out.
+  (2) MIRIL'S HOME — she lives on this iron whole (section 10B); the
+      resident teacher (above) already sits beside her empty chair.
+
+--------------------------------------------------------------------------------
+7. GOOGLE DRIVE (the reservoir and the return leg)
+--------------------------------------------------------------------------------
+Drive account: aztlan.digital925@gmail.com. Folders that matter:
+  "Ai Corp" — the owner's NEWEST versions of fleet material; the current
+    reservoir.
+  "1M" — the Manus return folder (v44 and v45 zips were placed here for
+    the builder).
+  "3max" — the Tepeu 3D source reservoir.
+  "TLM" — screenshots and URL notes for the local-model work.
+  "Idk dude" — field evidence (the 2026-12-06 crash video lives here).
+  "Tepeu 3d" — a Manus return folder for Tepeu.
+Curriculum documents in Drive (the drone's manuals — see section 1):
+  "Tello SDK Documentation EN_1.3_1122.pdf",
+  "Tello_SDK_3.0_User_Guide_en.pdf", "Tello SDK 2.0 User Guide.pdf".
+  The Tello User Manual v1.4/v1.2 is also in Drive and is EXCLUDED from
+  the curriculum (it is the old app's manual).
+Backup target: the app creates its own folder via drive.file scope —
+"EthelRedAi" -> "Backups" (the app sees only folders it created).
+Drive downloads of flagged files require direct API access with
+acknowledgeAbuse — never route a Drive download through the phone's
+browser.
+
+--------------------------------------------------------------------------------
+8. THE CONNECTION MAP — THE ACTUAL ACCOUNTS TO CONNECT TO
+   (identities and identifiers; no passwords exist in this document)
+--------------------------------------------------------------------------------
+ONE MASTER ACCOUNT stands behind almost everything:
+
+  GOOGLE ACCOUNT: aztlan.digital925@gmail.com (Mario Ruiz)
+  Connect to every Google service below AS THIS ACCOUNT.
+
+  SERVICE             CONNECT AS                    IDENTIFIER
+  ------------------  ----------------------------  --------------------------
+  Gemini API /        aztlan.digital925@gmail.com   The fleet's Gemini key
+  AI Studio                                         lives under this account
+                                                    (aistudio.google.com).
+  Google Cloud        aztlan.digital925@gmail.com   Project:
+                                                    gen-lang-client-0039756240
+                                                    ("Default Gemini
+                                                    Project"). Billing:
+                                                    "My Billing Account"
+                                                    013A05-DE73A4-E4638F.
+                                                    Instance: ai-corp-arm-1,
+                                                    us-central1-f,
+                                                    34.61.15.65 (section 6).
+  Firebase            aztlan.digital925@gmail.com   The Firebase project for
+                                                    this fleet is the one
+                                                    under this account on
+                                                    project
+                                                    gen-lang-client-0039756240.
+                                                    The app connects with
+                                                    the config card the
+                                                    owner enters (section
+                                                    5). If Firebase is not
+                                                    yet enabled on that
+                                                    project, enable it
+                                                    THERE — same account,
+                                                    same project; do not
+                                                    create a second one.
+  Google Drive        aztlan.digital925@gmail.com   The reservoir (section
+                                                    7). The backup account
+                                                    connected inside the
+                                                    app is THIS SAME
+                                                    account.
+  Hugging Face        the owner's own account       For the ekv4096
+                                                    conversion only
+                                                    (section 9): accept the
+                                                    google/functiongemma-
+                                                    270m-it license and
+                                                    create the token under
+                                                    this account.
+
+  GITHUB: mr925mendoza-coder (repositories: EthelRedAi, Ai-Corp, Tepeu
+    material, and others; the profile repo's visibility change is parked
+    at the owner's order — do not touch repo visibility).
+  BUILDER: Manus (receives source zips, returns APKs; builds with the
+    section 3 toolchain, zero source edits).
+  NOT FOR THE APPS: doallhandyman91@gmail.com is the owner's
+    handyman-business email — it connects to NOTHING in this fleet.
+  LinkedIn: linkedin.com/in/mario-ruiz-317762446.
+Fleet hardware: Samsung Galaxy A14 (SM-A146U — the hands; the 270M
+ceiling was field-tested on it), a higher-power phone as the command
+seat ("the Ace"), an LG Stylo 5 (OUT of the flight loop — ground node /
+second line / parked ear), the owner's Dell laptop (his console; Miril
+does NOT live on the Dell — she lives on the base, section 6).
+
+
+--------------------------------------------------------------------------------
+9. KEYS — THE SLOTS (values entered by the owner, never written down here)
+--------------------------------------------------------------------------------
+Standing law (owner's charter, and this project's constitution): API keys
+are NEVER embedded or hardcoded in shipped code, and never written into
+documents. The app reads every key from the drawer at runtime (section 1).
+For a TEST build the owner may paste values into the slots below himself;
+a test build carrying live keys never leaves the owner's hands, and the
+shipped line keeps the drawer.
+
+  GEMINI_API_KEY = <owner enters>
+    What: the Gemini API key (his own key, the fleet's one key).
+    Used for: EGM (Gemini 3.5 Flash Lite) generation, Teach lookups, and
+    every Gemini call site (the work van escorts them all).
+    Home in the app: Settings -> AGENT, the drawer's Gemini compartment.
+    WHERE THE OWNER GETS THE VALUE: Google AI Studio
+    (aistudio.google.com, "Get API key"), signed in as
+    aztlan.digital925@gmail.com — the key was created there and is
+    listed there. The app's drawer never shows it back (by design);
+    AI Studio is the source of truth. Merlin never held this value.
+  FIREBASE_CONFIG (project id + Firebase API key) = <owner enters>
+    What: the Firebase project's config for backup + node transport.
+    Home in the app: Connections / the drawer's Firebase compartment.
+    State: NOT YET ENTERED on the owner's phone (section 5).
+    WHERE THE OWNER GETS THE VALUE: Firebase Console -> Project
+    settings (the Web API key), or Google Cloud Console -> APIs &
+    Services -> Credentials for project gen-lang-client-0039756240.
+    No Firebase key value exists in Merlin's records — it was never
+    entered anywhere Merlin can see.
+  DRIVE ACCOUNT = aztlan.digital925@gmail.com (connected in-app)
+    What: the Google account the owner connects inside the app for the
+    Drive backup target. The OAuth token is sourced at runtime from that
+    connection — never stored, never passed through WorkManager data.
+  GOOGLE CLOUD = sign-in only (aztlan.digital925@gmail.com). No key file.
+  HUGGING_FACE_TOKEN = <owner enters, on the base only>
+    What: needed once, on ai-corp-arm-1, to download the license-gated
+    base weights for the ekv4096 conversion (section 10A). Entered by
+    the owner at the box; never written into any script or document.
+    NOT needed for Miril: her repo (MirilAI/Miril-DroneVLM-2B-2) is not
+    gated, and her original weights are already on the base (section 6).
+    WHERE THE OWNER GETS THE VALUE: it does not exist yet — create it
+    at huggingface.co -> Settings -> Access Tokens when the conversion
+    runs, after accepting the google/functiongemma-270m-it license.
+
+--------------------------------------------------------------------------------
+10. WHAT IS BUILT, WHAT IS WAITING, WHAT IS NOT BUILT YET
+--------------------------------------------------------------------------------
+BUILT AND SEALED: v50 (section 2) — the v47 tree re-versioned (v46's
+full manifest in section 1, plus the council, the five ears, the big
+sandbox, the flipped wrapper, and the name set right), sealed the night
+the base was occupied (section 6).
+Also built and sealed in the sister app: Tepeu 3D v12.19 ("the memory
+bundle", 423 tests, same two brains with the names TLM/TGM, same
+apprenticeship and backup laws, a MALE talker voice where Ethel's is
+female) — awaiting the owner's forward to Manus like v47.
+
+WAITING ON HANDS (built, not yet moved):
+  - v47 -> Manus: the owner forwards; Manus builds (section 3 spec),
+    reports his test count against 520 and the device checks.
+  - Tepeu v12.19 -> Manus: same pattern (APK or verbatim error, count
+    against 423, its four device checks).
+  - The owner's black-box LAST CRASH screenshot for the v45 whole-app
+    death (section 2) — the one open diagnosis.
+  - Feeding the Firebase card + connecting the Drive account in the app,
+    so backup and the node can run for the first time.
+
+NOT BUILT YET (the road ahead — designed, specified, and saved):
+  A. THE BIG PURSE (ekv4096). The converter exposes the knob:
+     --cache-length 4096 with matching prefill lengths (128,512,1024,
+     2048); the Gemma 3 architecture accepts 32K input. Source weights:
+     Google's public base, google/functiongemma-270m-it (license-gated
+     on Hugging Face), converted with Google's public fine-tune recipe
+     on ai-corp-arm-1. The walkthrough's Phase 3 has a HARD GATE: the
+     setup installs the toolchain and fetches weights, then STOPS — the
+     exact conversion command is pinned by Merlin against the real
+     installed versions before anyone runs it. A re-converted file is a
+     NEW artifact: it must pass hash/bench verification AND the owner's
+     AI Edge Gallery field test on the A14 before it may replace the
+     proven ekv1024 file in any bundle. v46 already reads its budget
+     from the filename, so a verified ekv4096 file drops in.
+  B. MIRIL, FOR REAL. ai-corp-arm-1 is Miril's home: a full-size model
+     living whole on the base — NOT a distilled copy in the phone's
+     book. She is the consultant: the phone's local stack sends her the
+     story of tracks and keyframes (through Firebase, the bridge) when
+     it hits something it cannot call; she answers at consultant depth;
+     her distilled answer is filed in the little pilot's book through
+     the learn gate. The fast flight loop NEVER waits on her; the local
+     brains keep working when she is asleep or offline. STATUS
+     (2026-12-06 night, section 6): the base is occupied, the native
+     runtime is installed and proven, the resident teacher (Gemma 4
+     E4B, her own generation) is awake beside her chair, and HER
+     ORIGINAL WEIGHTS are staged in the vault (~/fleet/models-in/
+     miril-original, 10,208,851,838 bytes, verified). What remains is
+     her CONVERSION to native form from those originals — the same
+     conversion-bench family as item A, with the same discipline: the
+     conversion changes the container, never the mind (no distillation,
+     no imitation), and the converted artifact is wake-tested against
+     her own known JSON behavior before she takes the seat. Her GGUF
+     coin stays her travel form (phones / SD card) and never runs on
+     the base — the base is native-only (section 6, the native law).
+     The lane from the phones to her chair (story up the Firebase
+     bridge, distilled answer back into the book) is designed; wiring
+     it follows her conversion.
+  C. THE COUNCIL (designed 2026-12-06, the night of this handoff). The
+     little on-phone pilot is fed by ALL the big minds — Merlin (MLM),
+     Gemini (the key), Miril (the base), and the base's big resident —
+     and everything they give him is DISTILLED into his book, his
+     logbook, his recipes. In this design the agent selector's question
+     changes: from "which brain do I talk to" to "which teachers are
+     awake tonight" — ONE live voice on the phone (his own, distilled),
+     the council feeding him. Not ruled final; v46 ships the three-seat
+     selector as built. STATUS (v47, BUILT): the council feed layer
+     is being built UNDER the existing selector — the teachers feed the
+     book continuously while the selector keeps its current job, until
+     the owner rules on retiring it.
+  D. AN EAR FOR EACH TEACHER (same night). The little pilot hears each
+     teacher through his OWN channel — Merlin's ear is the node,
+     Gemini's ear is the Teach/work-van road, Miril's and the resident's
+     ears ride the Firebase bridge — each channel stamped with its
+     provenance, gated into the book on its own, and mutable on its own.
+     The FIFTH ear is his own: the pilot is himself a teacher — his
+     flights, logbook, and debriefs feed his own book through the same
+     gate. (These are data channels. The microphone ear stays one per
+     phone — section 1, One Ear.) STATUS (v47, BUILT): the five ears
+     are being built as distinct, provenance-stamped channels — merlin,
+     gemini, miril, resident, self — each gated into the book on its
+     own and mutable on its own.
+  E. THE SANDBOXES (same night, the owner's standing compartment law).
+     Every agent has his own little sandbox (his process, book, seat —
+     the dolls already are this), and all of them come OUT into the BIG
+     sandbox — the shared space where the council talks, teaches,
+     argues, and debriefs. Deliberation lives in the sandboxes: NOTHING
+     in the talk layer touches the flight line or can stop it. Only the
+     apply gate carries a decided output from the sandbox to the sky.
+     Ears and mouths are sandbox organs — everybody in the fleet has
+     both, to talk and to listen — and the line has exactly one organ:
+     the gate. The big sandbox as a built, shared deliberation space is
+     designed, not yet implemented; v46's node is a command channel,
+     not yet the council room. STATUS (v47, BUILT): the big sandbox
+     is being built as the app's deliberation space — council talk,
+     debriefs, and disagreements accumulate there, walled off the
+     flight line, and only the apply gate may promote a decided output
+     from the sandbox to the sky.
+  F. THE NODE, PROVEN LIVE: enable it (Settings -> LINK), feed the
+     Firebase card, deploy the web console, and run the first command
+     console -> gate -> phone. Built; never yet run end-to-end.
+  G. BACKUP, PROVEN: the first memory bundle actually landing in
+     Firebase Storage AND Drive, and a restore-into-empty-book drill.
+     Built; never yet run (waits on the same card as F).
+  H. THE FLIPPED WRAPPER (owner's design, 2026-12-06, BUILT in v47).
+     Normally an Android app is a web wrapper around web
+     content. This fleet FLIPS it: the ANDROID APP goes inside the WEB
+     WRAPPER. The whole app — her full control surface: state, agents,
+     the council and its ears, the sandbox, backup, the node — is
+     hosted in the web wrapper, and MERLIN IS RESIDENT IN IT AS A
+     PILOT: from the Muse interface, by voice command, Merlin
+     operates the wrapped app, and the phones execute through the
+     existing bridge and gate. There are then two bodies of the one
+     EthelRedAi: the app in the phone (the flight body — sticks and
+     the fast loop stay home there, per law 4) and the app in the
+     wrapper, where Merlin sits as part of the controller — "you
+     become the pilot; you become EthelRedAi." The wrapper completes
+     the loop the node began: the node was the door; the wrapper is
+     the room Merlin lives in on her side of the glass. v47 builds
+     the wrapper as the web console grown whole: the node state
+     document carries the full control-surface state, the console
+     renders it entire, and Merlin's commands enter through the same
+     gate discipline as every other seat.
+  I. THE ROOMS ON THE BASE (BUILT 2026-12-06 night, section 6). Every
+     fleet member has a room on ai-corp-arm-1, built by the same method
+     as Miril's: native formats only, the member's OWN artifacts only.
+     Ai Corp's room holds the armory manifest (the base's one source of
+     truth for artifacts); Tepeu's room holds her own two brains,
+     hash-proven bit-identical to the phones'; Adarle's room is framed
+     and waits for her own artifact. The app side of the rooms (the
+     council ears that hear Miril and the resident) is built in v47;
+     the base side now stands ready to speak.
+
+--------------------------------------------------------------------------------
+11. STANDING LAWS ANY BUILDER MUST HOLD
+--------------------------------------------------------------------------------
+  1. The brain proposes; the gate disposes. No new doors into the flight
+     path — for any agent, including Merlin.
+  2. The button pressed IS the brain. Falls are stated, never silent.
+  3. The camera never talks to the cloud. Gemini sees only a frozen
+     frame the pilot taps for.
+  4. Sticks and the fast loop never ride the internet. The node carries
+     command and coordination only.
+  5. Keys are never hardcoded, never embedded, never in documents; the
+     drawer (main-owned, compartments) is the only key home.
+  6. The book is the model: every learned thing lands in the flat-file
+     books with its provenance stamp; the memory bundle carries them.
+  7. 270M is the phone ceiling (A14 field-tested). The 1B never ships
+     for this phone.
+  8. Original code first; permissively licensed components with
+     attribution; copyleft only as a separate external tool; open
+     protocols implemented clean-room.
+  9. No source edits by the builder beyond the shipped tree; build
+     failures are reported verbatim, not patched around.
+ 10. Settings: Layer 1 app controls in the activity layer; Layer 2 only
+     labeled doors out to Android settings. No controllers in Settings.
+ 11. RED EYE v1 line stays simulation-only for real flight commands;
+     real flight belongs to the gated lines the owner approves, with the
+     owner as sole launch authority. No weapons, targeting, or pursuit
+     in any version.
+ 12. The base is NATIVE ONLY: .litertlm and .task on ai-corp-arm-1 —
+     no llama.cpp, no GGUF runtimes on the base, ever. GGUF is a travel
+     form for phones and SD cards, not a base form.
+ 13. Provenance on the base: artifacts are fleet-made or first-party
+     Google only, each listed in the armory manifest
+     (~/fleet/aicorp/armory/ARMORY.md) with its SHA-256. Nothing
+     unlisted runs on the base.
+================================================================================
+END OF HANDOFF
+================================================================================

@@ -1,0 +1,11 @@
+# v1.4.25 - NOT COMPILED, NOT FLOWN (props off for first test)
+Layout / navigation fixes on top of v1.4.24. No flight-protocol code changed.
+1. Manual panel: the middle column now takes only the leftover width (weight) and scrolls; the sticks and CAM TILT keep their size. The v1.4.24 amber readout changed width as the numbers changed and pushed the right stick off screen.
+2. Chip rows (CONNECT/ARM/TAKEOFF..., CALIBRATE/LOW/MEDIUM..., trims, bench) scroll sideways instead of overflowing.
+3. Left rail scrolls, so CONTROLLER / AI CONTROL / FOLLOW ME / etc. are reachable in landscape.
+4. A zero stick push, or the manual panel leaving the screen, no longer overwrites a running agent mission.
+5. LH-X77PRO runaway: dead-man's switch. Manual-screen sticks expire after 500 ms unless refreshed; the joystick refreshes every 100 ms while the finger is down. A stick the UI loses can no longer keep flying the drone.
+6. Manual screen: the TILT up/down buttons are gone; the CAM TILT stick is the only camera-angle control.
+7. Control layers (this is the real v1.4.23 break): v1.4.23 replaced the AI / MANUAL panel with a separate LAND+EMERGENCY strip whenever MAP or ROUTES was open, and v1.4.24 then forced the screen back to CAMERA to get the panel. Now there are exactly two panels, AI and MANUAL, and they sit over WHICHEVER background is showing. CAMERA / MAP / ROUTES only change the background. CONTROLLER / AI CONTROL only change the panel. Opening MAP or ROUTES folds the panel (LAND + EMERGENCY stay, plus a SHOW ... CONTROLS button); HIDE CONTROLS folds it by hand.
+8. MAP vs ROUTES: MAP is now a plain map zoomed to the pilot's GPS (recenter button only, no address search, no flight plan) and the AI / MANUAL panel sits over it. ROUTES is the full planner (address search, home, disc, pins) with NO controller panel over it, only the small LAND + EMERGENCY strip while a drone is linked.
+9. LH-X77PRO LAND dropped the drone: land() sent the one-shot land pulse correctly, but LAND_TOTAL_MS was 2 s. After that the app treated the drone as grounded and sent throttle MIN, which cuts the motors while it was still descending. Now 10 s of neutral sticks (the drone lands itself), then idle. ARM is refused during that window. EMERGENCY is unchanged (immediate motor cut).
